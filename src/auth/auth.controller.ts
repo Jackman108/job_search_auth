@@ -75,13 +75,20 @@ export class AuthController {
     })
     @UseGuards(AuthRateLimitGuard)
     @Post('login')
-    async login(@Body() dto: LoginDto, @Req() req: Request, @Res() res: Response, @UserAgent() agent: string) {
+    async login(
+        @Body() dto: LoginDto,
+        @Req() req: Request,
+        @Res({ passthrough: true }) res: Response,
+        @UserAgent() agent: string,
+    ) {
         const { tokens, user } = await this.authService.login(dto, agent);
         if (!tokens) {
             throw new UnauthorizedException('Неверный email или пароль');
         }
         await this.authService.saveSession(req, user);
-        this.setRefreshTokenToCookies(tokens, res);
+        this.attachRefreshCookie(tokens, res);
+        res.status(HttpStatus.CREATED);
+        return { accessToken: tokens.accessToken };
     }
 
     @ApiOperation({ summary: 'Logout; clears refresh cookie and session' })
@@ -98,7 +105,7 @@ export class AuthController {
         }
         await this.authService.destroySession(req, res);
         res.cookie(REFRESH_TOKEN, '', { ...this.refreshCookieBase(), expires: new Date(0) });
-        res.sendStatus(HttpStatus.OK);
+        return;
     }
 
     @ApiOperation({ summary: 'Rotate tokens using refreshtoken cookie' })
@@ -108,10 +115,16 @@ export class AuthController {
         type: AccessTokenResponseDto,
     })
     @Get('refresh-tokens')
-    async refreshTokens(@Cookie(REFRESH_TOKEN) refreshToken: string, @Res() res: Response, @UserAgent() agent: string) {
+    async refreshTokens(
+        @Cookie(REFRESH_TOKEN) refreshToken: string,
+        @Res({ passthrough: true }) res: Response,
+        @UserAgent() agent: string,
+    ) {
         if (!refreshToken) throw new UnauthorizedException();
         const tokens = await this.authService.refreshTokens(refreshToken, agent);
-        this.setRefreshTokenToCookies(tokens, res);
+        this.attachRefreshCookie(tokens, res);
+        res.status(HttpStatus.CREATED);
+        return { accessToken: tokens.accessToken };
     }
 
     /** Match set/clear flags so logout actually drops the cookie in local HTTP. */
@@ -124,11 +137,17 @@ export class AuthController {
         };
     }
 
-    private setRefreshTokenToCookies(tokens: Tokens, res: Response) {
+    /** Cookie only — body returned by the controller so Nest does not double-send. */
+    private attachRefreshCookie(tokens: Tokens, res: Response) {
         res.cookie(REFRESH_TOKEN, tokens.refreshToken.token, {
             ...this.refreshCookieBase(),
             expires: new Date(tokens.refreshToken.exp),
         });
+    }
+
+    /** OAuth handlers own `@Res()` — send JSON here (do not also return a body to Nest). */
+    private setRefreshTokenToCookies(tokens: Tokens, res: Response): void {
+        this.attachRefreshCookie(tokens, res);
         res.status(HttpStatus.CREATED).json({ accessToken: tokens.accessToken });
     }
 
