@@ -1,4 +1,6 @@
 import { Cookie, Public, UserAgent } from '@common/decorators';
+import { Authorization } from '@common/decorators/auth.decorator';
+import { Authorized } from '@common/decorators/authorized.decorator';
 import { HttpService } from '@nestjs/axios';
 import {
     BadRequestException,
@@ -17,6 +19,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+    ApiBearerAuth,
     ApiBody,
     ApiCookieAuth,
     ApiCreatedResponse,
@@ -30,7 +33,7 @@ import { UserResponse } from '@user/responses';
 import { Request, Response } from 'express';
 import { map, mergeMap } from 'rxjs';
 import { AuthService } from './auth.service';
-import { AccessTokenResponseDto, LoginDto, RegisterDto, UserResponseDto } from './dto';
+import { AccessTokenResponseDto, HhConsentDto, LoginDto, RegisterDto, UserResponseDto } from './dto';
 import { AuthRateLimitGuard } from './guards/auth-rate-limit.guard';
 import { GoogleGuard } from './guards/google.guard';
 import { Tokens } from './interfaces';
@@ -58,13 +61,33 @@ export class AuthController {
     @UseInterceptors(ClassSerializerInterceptor)
     @UseGuards(AuthRateLimitGuard)
     @Post('register')
-    async register(@Body() dto: RegisterDto, @Req() req: Request) {
-        const user = await this.authService.register(dto);
+    async register(@Body() dto: RegisterDto, @Req() req: Request, @UserAgent() agent: string) {
+        const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || null;
+        const user = await this.authService.register(dto, { ip, userAgent: agent });
         if (!user) {
             throw new BadRequestException('Не получается зарегистрировать пользователя');
         }
         await this.authService.saveSession(req, user);
         return new UserResponse(user);
+    }
+
+    @ApiBearerAuth('access-token')
+    @ApiOperation({ summary: 'Record HH / rabota.by connection consent (L1)' })
+    @ApiBody({ type: HhConsentDto })
+    @ApiOkResponse({ description: 'Consent row created' })
+    @Authorization()
+    @Post('consents/hh')
+    async consentHh(
+        @Body() dto: HhConsentDto,
+        @Authorized('id') userId: string,
+        @Req() req: Request,
+        @UserAgent() agent: string,
+    ) {
+        if (!dto.acceptHh) {
+            throw new BadRequestException('HH consent is required');
+        }
+        const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || null;
+        return this.authService.recordHhConsent(userId, { ip, userAgent: agent });
     }
 
     @ApiOperation({ summary: 'Login; sets httpOnly refresh cookie; returns accessToken' })

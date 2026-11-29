@@ -17,6 +17,7 @@ import { Request, Response } from 'express';
 import { LoginDto, RegisterDto } from './dto';
 import { Tokens } from './interfaces';
 import { TokenService } from '@auth/token.service';
+import { ConsentService, type ConsentMeta } from './consent.service';
 
 @Injectable()
 export class AuthService {
@@ -27,9 +28,10 @@ export class AuthService {
         private readonly prismaService: PrismaService,
         private readonly tokenService: TokenService,
         private readonly configService: ConfigService,
+        private readonly consentService: ConsentService,
     ) {}
 
-    async register(dto: RegisterDto) {
+    async register(dto: RegisterDto, meta: ConsentMeta = {}) {
         const user: User = await this.userService.findOne(dto.email).catch((err) => {
             this.logger.error(err);
             return null;
@@ -38,11 +40,20 @@ export class AuthService {
             throw new ConflictException('Пользователь с таким email уже зарегистрирован');
         }
         try {
-            return await this.userService.save(dto);
+            const created = await this.userService.save({
+                email: dto.email,
+                password: dto.password,
+            });
+            await this.consentService.recordRegistrationBundle(created.id, meta);
+            return created;
         } catch (err) {
             this.logger.error(err);
             throw new InternalServerErrorException('Не удалось создать пользователя');
         }
+    }
+
+    recordHhConsent(userId: string, meta: ConsentMeta = {}) {
+        return this.consentService.recordHh(userId, meta);
     }
 
     async login(dto: LoginDto, agent: string): Promise<{ tokens: Tokens; user: User }> {
