@@ -31,6 +31,7 @@ import { Request, Response } from 'express';
 import { map, mergeMap } from 'rxjs';
 import { AuthService } from './auth.service';
 import { AccessTokenResponseDto, LoginDto, RegisterDto, UserResponseDto } from './dto';
+import { AuthRateLimitGuard } from './guards/auth-rate-limit.guard';
 import { GoogleGuard } from './guards/google.guard';
 import { Tokens } from './interfaces';
 import { handleTimeoutAndErrors } from '@common/helpers';
@@ -55,13 +56,12 @@ export class AuthController {
     @ApiBody({ type: RegisterDto })
     @ApiOkResponse({ description: 'Registered user (password excluded)', type: UserResponseDto })
     @UseInterceptors(ClassSerializerInterceptor)
+    @UseGuards(AuthRateLimitGuard)
     @Post('register')
     async register(@Body() dto: RegisterDto, @Req() req: Request) {
         const user = await this.authService.register(dto);
         if (!user) {
-            throw new BadRequestException(
-                `Не получается зарегистрировать пользователя с данными ${JSON.stringify(dto)}`,
-            );
+            throw new BadRequestException('Не получается зарегистрировать пользователя');
         }
         await this.authService.saveSession(req, user);
         return new UserResponse(user);
@@ -73,11 +73,12 @@ export class AuthController {
         description: 'JSON `{ accessToken }` + Set-Cookie refreshtoken',
         type: AccessTokenResponseDto,
     })
+    @UseGuards(AuthRateLimitGuard)
     @Post('login')
     async login(@Body() dto: LoginDto, @Req() req: Request, @Res() res: Response, @UserAgent() agent: string) {
         const { tokens, user } = await this.authService.login(dto, agent);
         if (!tokens) {
-            throw new BadRequestException(`Не получается войти с данными ${JSON.stringify(dto)}`);
+            throw new UnauthorizedException('Неверный email или пароль');
         }
         await this.authService.saveSession(req, user);
         this.setRefreshTokenToCookies(tokens, res);
