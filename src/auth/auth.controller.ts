@@ -97,7 +97,7 @@ export class AuthController {
             await this.tokenService.deleteRefreshToken(refreshToken);
         }
         await this.authService.destroySession(req, res);
-        res.cookie(REFRESH_TOKEN, '', { httpOnly: true, secure: true, expires: new Date() });
+        res.cookie(REFRESH_TOKEN, '', { ...this.refreshCookieBase(), expires: new Date(0) });
         res.sendStatus(HttpStatus.OK);
     }
 
@@ -114,13 +114,20 @@ export class AuthController {
         this.setRefreshTokenToCookies(tokens, res);
     }
 
-    private setRefreshTokenToCookies(tokens: Tokens, res: Response) {
-        res.cookie(REFRESH_TOKEN, tokens.refreshToken.token, {
+    /** Match set/clear flags so logout actually drops the cookie in local HTTP. */
+    private refreshCookieBase() {
+        return {
             httpOnly: true,
-            sameSite: 'lax',
-            expires: new Date(tokens.refreshToken.exp),
+            sameSite: 'lax' as const,
             secure: this.configService.get('NODE_ENV', 'development') === 'production',
             path: '/',
+        };
+    }
+
+    private setRefreshTokenToCookies(tokens: Tokens, res: Response) {
+        res.cookie(REFRESH_TOKEN, tokens.refreshToken.token, {
+            ...this.refreshCookieBase(),
+            expires: new Date(tokens.refreshToken.exp),
         });
         res.status(HttpStatus.CREATED).json({ accessToken: tokens.accessToken });
     }

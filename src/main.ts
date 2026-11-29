@@ -16,8 +16,20 @@ async function bootstrap() {
     const prisma = app.get(PrismaService);
     app.enableShutdownHooks();
     await prisma.enableShutdownHooks(app);
+    const allowedOrigins = config
+        .getOrThrow<string>('ALLOWED_ORIGIN')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
     app.enableCors({
-        origin: config.getOrThrow<string>('ALLOWED_ORIGIN'),
+        origin: (origin, callback) => {
+            // Same-origin / curl / server-to-server have no Origin header.
+            if (!origin || allowedOrigins.includes(origin)) {
+                callback(null, true);
+                return;
+            }
+            callback(new Error(`CORS blocked for origin ${origin}`), false);
+        },
         methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
         allowedHeaders: ['Content-Type', 'Authorization'],
         credentials: true,
