@@ -23,8 +23,25 @@ model User {
   Resumes   Resume[]
   Payments  Payment[]
   Subscriptions Subscription[]
+  Consents  Consent[]
 
   @@map("users")
+}
+
+// L1 audit of legal consents (BY 99-Z). type: privacy | terms | pdn | hh
+model Consent {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  type      String
+  version   String
+  accepted  Boolean  @default(true)
+  ip        String?
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("consents")
 }
 
 model Token {

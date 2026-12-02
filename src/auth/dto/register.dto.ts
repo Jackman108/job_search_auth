@@ -1,6 +1,6 @@
 import { IsPasswordsMatchingConstraint } from '@common/decorators';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, IsString, MinLength, Validate } from 'class-validator';
+import { Equals, IsBoolean, IsEmail, IsNotEmpty, IsString, MinLength, Validate } from 'class-validator';
 
 export class RegisterDto {
     @ApiProperty({ example: 'user@market-hunter.local' })
@@ -20,4 +20,12 @@ export class RegisterDto {
     @Validate(IsPasswordsMatchingConstraint)
     @IsNotEmpty()
     passwordRepeat: string;
+
+    @ApiProperty({
+        description: 'Must be true — privacy + terms + PDN consent (L1)',
+        example: true,
+    })
+    @IsBoolean()
+    @Equals(true, { message: 'Consent to personal data processing and offer is required' })
+    acceptLegal: boolean;
 }

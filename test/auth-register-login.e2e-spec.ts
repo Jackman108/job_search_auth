@@ -24,7 +24,7 @@ describe('Auth register/login path (e2e)', () => {
     it('register → login → account with bearer → logout', async () => {
         const register = await request(app.getHttpServer())
             .post('/api/auth/register')
-            .send({ email, password, passwordRepeat: password })
+            .send({ email, password, passwordRepeat: password, acceptLegal: true })
             .expect(201);
         expect(register.body.email).toBe(email);
         expect(register.body.password).toBeUndefined();
